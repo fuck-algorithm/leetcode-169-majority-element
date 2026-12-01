@@ -13,7 +13,6 @@ import { bubbleSwaps, ranksAfterSwaps, withIds, type StepDraft } from './orderin
 import {
   STAGE,
   arrayGeometry,
-  arrayNodesAt,
   laneNode,
   metricItem,
   slotX,
@@ -38,7 +37,7 @@ function rankedFrame(
   nums: readonly number[],
   ranks: ReturnType<typeof ranksAfterSwaps>,
   focus: RankedFocus = {},
-  extra: { result?: number | null; notes?: string[] } = {}
+  extra: { result?: number | null; notes?: string[]; swapsDone?: number } = {}
 ): CanvasFrame {
   const { radius } = arrayGeometry(nums.length);
   const medianRank = Math.floor(nums.length / 2);
@@ -106,7 +105,7 @@ function rankedFrame(
     notes: extra.notes ?? [],
     metrics: [
       metricItem('元素', nums.length),
-      metricItem('交换次数', nums.length > 1 ? 1 : 0),
+      metricItem('已完成交换', extra.swapsDone ?? 0),
       metricItem('多数门槛', thresholdOf(nums.length))
     ]
   };
@@ -194,6 +193,7 @@ export function sortSteps(nums: readonly number[]): AlgorithmStep[] {
       operation: 'swap',
       binding: { anchorIds: ['init'], variables: { left: leftValue, right: rightValue, 已交换: applied } },
       frame: rankedFrame(nums, ranksAfterSwaps(nums, swaps, applied), { swap }, {
+        swapsDone: applied,
         notes: [`已完成 ${applied} / ${swaps.length} 次交换`]
       })
     });
@@ -206,7 +206,7 @@ export function sortSteps(nums: readonly number[]): AlgorithmStep[] {
     narration: `数组已升序，多数元素覆盖一半以上槽位，中间位置 ${medianRank} 一定被它占据。`,
     operation: 'compare',
     binding: { anchorIds: ['median'], variables: { mid: medianRank } },
-    frame: rankedFrame(nums, sorted, { medianRank }, { notes: ['升序排列完成'] })
+    frame: rankedFrame(nums, sorted, { medianRank }, { swapsDone: swaps.length, notes: ['升序排列完成'] })
   });
 
   drafts.push({
@@ -223,6 +223,7 @@ export function sortSteps(nums: readonly number[]): AlgorithmStep[] {
     binding: { anchorIds: ['return'], variables: { result, mid: medianRank } },
     frame: rankedFrame(nums, sorted, { medianRank, doneValues: result == null ? [] : [result] }, {
       result,
+      swapsDone: swaps.length,
       notes: result == null ? ['未找到多数元素'] : [`${result} 覆盖中点`]
     })
   });
@@ -230,4 +231,3 @@ export function sortSteps(nums: readonly number[]): AlgorithmStep[] {
   return withIds(drafts);
 }
 
-void arrayNodesAt;
