@@ -4,7 +4,7 @@
 
 - 题目：LeetCode 169. 多数元素
 - 仓库：https://github.com/fuck-algorithm/leetcode-169-majority-element
-- 提交：见本文件所在 commit 的父提交（重构提交 `feat: 按 leetcode-skills 规范重写 169 多数元素可视化`）
+- 提交：`2e1a5bb`（随后 `workflow_dispatch` 重新发布至 Pages，线上已生效）
 - 日期：2026-12-01
 
 ## 阶段判定（M0-M4）
@@ -47,7 +47,7 @@
 | AC-016 | PASS | `npm run lint && npm run type-check && npm run build` 全 0 | |
 | AC-017 | PASS | `npm run test:e2e` 22 passed（15 通用 + 7 专属） | |
 | AC-018 | PASS | README 仅题目、一句话说明与 Pages 链接 | |
-| AC-019 | PASS | `test:coverage`：lines 95%、functions 96.03%、branches 85.56% | |
+| AC-019 | PASS | `test:coverage`：lines 94.97%、functions 96.03%、branches 85.73% | |
 | AC-020 | PASS | `tests/unit/` 含 8 个测试文件 | |
 | AC-021 | PASS | `package.json` 含 `test:unit` 与 `vitest` | |
 | AC-022 | PASS | `solutionRegistry.test.ts` 覆盖三种解法共享的 `validateInput` 正负向，并逐解法断言 | |
@@ -60,6 +60,8 @@
 | 1 | 通用 E2E 在多解法下按 `sample-s1` 命中多个按钮 | P1 | 测试选择器未限定作用域 | 通用用例改为 `.first()`（多解法页签各有样例按钮） | 15 passed | PASS |
 | 2 | 交流群浮球遮挡进度条右端，无法拖到最后一帧 | P1 | 浮球 `bottom: 16px` 压住控制栏 | 浮球上移到控制栏之上 `bottom: calc(var(--footer-height) + var(--space-2))` | 22 passed | PASS |
 | 3 | 专属用例用 `innerText` 读 SVG 文本失败 | P2 | SVG 文本节点无 innerText | 改用 `textContent`；`sample-s2` 选择器限定 `.first()` | 7 passed | PASS |
+| 4 | CI lint：`hashCount` 未使用 `STAGE` 导入 | P1 | 布局调整后残留导入，本地 `npm run lint` 未在改动后执行 | 删除导入，提交前统一跑 `qa:full` | CI 全绿 | PASS |
+| 5 | 首次 `deploy-pages` 报 "Deployment failed, try again later" | P1 | 目标 Pages 原为 legacy 分支模式，切换 workflow 时旧部署仍在生效 | `PUT /pages build_type=workflow` 后 `workflow_dispatch` 重新发布 | Deploy success，线上指纹更新 | PASS |
 
 ## 质量评分（Rubric）
 
@@ -96,6 +98,8 @@ npm run test:e2e   # 22 passed
 | D-01 | P1 | 浮球遮挡进度条右端 | 已修复 |
 | D-02 | P2 | 专属 E2E 使用 innerText 读 SVG | 已修复 |
 | D-03 | P3 | 排序解法交换步抽样展示 | 保留（教学上避免 40+ 步） |
+| D-04 | P1 | 画布内容占比不足（少数元素时横向 54%） | 已修复（节距自适应，3 元素 250/470/690） |
+| D-05 | P1 | 交流群浮球遮挡进度条 | 已修复（上移至控制栏之上） |
 
 ## 豁免项（如有）
 
