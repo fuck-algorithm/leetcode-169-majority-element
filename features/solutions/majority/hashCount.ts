@@ -26,7 +26,7 @@ import {
  * 这样 D3 能做出“格子落下”的入场，而不是整张计数表重排。
  */
 
-const THRESHOLD_POS = { x: STAGE.laneX, y: 600 };
+const THRESHOLD_POS = { x: 1120, y: 560 };
 
 type Bucket = { value: number; count: number };
 
