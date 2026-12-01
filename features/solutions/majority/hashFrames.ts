@@ -41,15 +41,22 @@ function bucketNodes(nums: readonly number[], snapshot: CountSnapshot, doneValue
           : 'visited';
     return {
       id: `bucket-${bucket.value}`,
-      label: `${bucket.value} × ${bucket.count}`,
+      // 值单独一行：前三字符以内能放进半径 26 的圆，次数放进 badge。
+      label: String(bucket.value),
       x: position.x,
       y: position.y,
-      radius: 26,
-      badge: `count ${bucket.count}`,
+      radius: bucketRadius(bucket.value, bucket.count),
+      badge: `×${bucket.count}`,
       sublabel: bucket.count >= threshold ? '达到多数门槛' : `已出现 ${bucket.count} 次`,
       status
     };
   });
+}
+
+/** 计数格半径按「值」与「×count」的字符宽度扩展，最长 -9999 也能放得下。 */
+function bucketRadius(value: number, count: number): number {
+  const chars = Math.max(String(value).length, `×${count}`.length);
+  return Math.max(26, 10 + chars * 7);
 }
 
 function thresholdNode(nums: readonly number[], status: NodeStatus): CanvasNode {

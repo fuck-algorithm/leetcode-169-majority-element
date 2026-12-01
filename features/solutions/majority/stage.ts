@@ -18,14 +18,21 @@ export const STAGE = {
   laneY1: 200,
   laneY2: 380,
   laneY3: 560,
-  gridX: 110,
-  gridY: 460,
-  gridPitchX: 105,
-  gridPitchY: 110,
-  gridColumns: 8
+  gridX: 120,
+  gridY: 470,
+  // 计数格半径 26、内部文字最长「−123 × 16」，列距必须 ≥ 2r + 16。
+  gridPitchX: 140,
+  gridPitchY: 118,
+  gridColumns: 6
 } as const;
 
 export type ArrayGeometry = { pitch: number; startX: number; radius: number };
+
+/** 一个字符在 12px 粗体下约占 7px；标签半径 = 内边距 + 半字宽。 */
+export function radiusForLabel(label: string, base: number): number {
+  const needed = 10 + label.length * 7;
+  return Math.max(base, needed);
+}
 
 export function arrayGeometry(length: number): ArrayGeometry {
   // 元素少时拉大节距，让数组铺开占据画布主体；元素多时收缩，保持最小间距。
@@ -34,12 +41,12 @@ export function arrayGeometry(length: number): ArrayGeometry {
       ? Math.max(104, Math.min(STAGE.maxPitch, STAGE.maxSpan / Math.max(length - 1, 1)))
       : Math.max(STAGE.minPitch, STAGE.maxSpan / Math.max(length - 1, 1));
   // 节点最小间距 ≥ 2 × radius + 16：密排时自动缩小半径。
-  const radius = Math.min(
+  const baseRadius = Math.min(
     STAGE.maxRadius,
     Math.max(13, Math.floor(Math.min(pitch, 2 * STAGE.maxRadius + 16) / 2) - 8)
   );
   const startX = length <= 1 ? STAGE.arrayCenterX : STAGE.arrayCenterX - (pitch * (length - 1)) / 2;
-  return { pitch, startX, radius };
+  return { pitch, startX, radius: baseRadius };
 }
 
 export function slotX(position: number, length: number): number {
