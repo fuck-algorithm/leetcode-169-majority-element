@@ -3,41 +3,70 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches:
-      - main  # 设置成你的默认分支
+      - main
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
 
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
     steps:
-      - name: Checkout 🛎️
-        uses: actions/checkout@v3
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - name: Setup Node.js ⚙️
-        uses: actions/setup-node@v3
+      - name: Setup Node
+        uses: actions/setup-node@v4
         with:
-          node-version: '18'  # 更新到更新的Node.js版本
-          cache: 'npm'
+          node-version: '20'
+          cache: npm
 
-      - name: Install Dependencies 📦
-        run: npm ci  # 使用ci而不是install以确保精确的依赖版本
+      - name: Install
+        run: npm ci --no-audit --no-fund || npm install --no-audit --no-fund
 
-      - name: List installed packages
-        run: npm list --depth=0
+      - name: Install Playwright Browser
+        run: npx playwright install --with-deps chromium
 
-      - name: Build 🔧
-        run: |
-          echo "Starting build process..."
-          CI=false npm run build  # 禁用CI环境中的警告视为错误的行为
-          echo "Build completed."
+      - name: Quality Guard
+        run: npm run qa:guard
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type Check
+        run: npm run type-check
+
+      - name: Unit Tests with Coverage
+        run: npm run test:coverage
+
+      - name: E2E Tests
+        run: npm run test:e2e
+
+      - name: Build
+        run: npm run build
         env:
-          PUBLIC_URL: /leetcode-169-majority-element  # GitHub Pages的基本URL
+          # 自动使用仓库名作为 GitHub Pages 子路径，无需依赖脚手架生成时的仓库名
+          VITE_APP_BASE: /${{ github.event.repository.name }}/
 
-      - name: Deploy 🚀
-        uses: JamesIves/github-pages-deploy-action@v4
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Artifact
+        uses: actions/upload-pages-artifact@v3
         with:
-          folder: build  # React构建输出目录
-          branch: gh-pages  # 要部署到的分支
-          clean: true  # 部署前清理目标分支 
+          path: ./dist
+
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
