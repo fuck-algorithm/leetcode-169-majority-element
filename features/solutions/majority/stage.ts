@@ -11,27 +11,33 @@ export const STAGE = {
   arrayY: 210,
   arrayCenterX: 470,
   maxSpan: 760,
-  maxPitch: 104,
+  maxPitch: 220,
   minPitch: 46,
   maxRadius: 28,
   laneX: 950,
   laneY1: 200,
   laneY2: 380,
   laneY3: 560,
-  gridX: 150,
-  gridY: 450,
-  gridPitchX: 130,
-  gridPitchY: 118,
-  gridColumns: 6
+  gridX: 110,
+  gridY: 460,
+  gridPitchX: 105,
+  gridPitchY: 110,
+  gridColumns: 8
 } as const;
 
 export type ArrayGeometry = { pitch: number; startX: number; radius: number };
 
 export function arrayGeometry(length: number): ArrayGeometry {
+  // 元素少时拉大节距，让数组铺开占据画布主体；元素多时收缩，保持最小间距。
   const pitch =
-    length <= 9 ? STAGE.maxPitch : Math.max(STAGE.minPitch, STAGE.maxSpan / Math.max(length - 1, 1));
+    length <= 9
+      ? Math.max(104, Math.min(STAGE.maxPitch, STAGE.maxSpan / Math.max(length - 1, 1)))
+      : Math.max(STAGE.minPitch, STAGE.maxSpan / Math.max(length - 1, 1));
   // 节点最小间距 ≥ 2 × radius + 16：密排时自动缩小半径。
-  const radius = Math.min(STAGE.maxRadius, Math.max(13, Math.floor(pitch / 2) - 8));
+  const radius = Math.min(
+    STAGE.maxRadius,
+    Math.max(13, Math.floor(Math.min(pitch, 2 * STAGE.maxRadius + 16) / 2) - 8)
+  );
   const startX = length <= 1 ? STAGE.arrayCenterX : STAGE.arrayCenterX - (pitch * (length - 1)) / 2;
   return { pitch, startX, radius };
 }
