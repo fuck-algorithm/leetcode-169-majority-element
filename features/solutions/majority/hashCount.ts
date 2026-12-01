@@ -11,7 +11,6 @@ import { fourLanguageCodes } from '../codeArtifacts';
 import { majorityOf, toNumbers, parseNumbers } from './input';
 import { withIds, type StepDraft } from './ordering';
 import {
-  STAGE,
   arrayNodes,
   gridPosition,
   laneNode,
