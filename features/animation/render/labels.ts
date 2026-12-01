@@ -5,6 +5,8 @@ import type { LayerSelection, RenderTiming } from './common';
 
 /** 标签背景与目标节点之间保留的呼吸间距。 */
 const LABEL_GAP = 14;
+/** 节点下方还有 sublabel 时，标签必须再让出一行，否则会压住索引说明。 */
+const SUBLABEL_LANE = 16;
 
 function labelSize(label: CanvasLabel): { width: number; height: number } {
   const mainWidth = label.text.length * 12;
@@ -15,18 +17,25 @@ function labelSize(label: CanvasLabel): { width: number; height: number } {
   };
 }
 
-/** 按标签实际尺寸与节点半径计算偏移，避免长文案压住节点。 */
-function labelOffset(label: CanvasLabel, radius: number): { dx: number; dy: number } {
+/**
+ * 按标签实际尺寸、节点半径与节点自带的 badge/sublabel 计算偏移。
+ * 节点上方的 badge 与下方的 sublabel 各占一行，标签必须绕开它们，
+ * 否则长文案会直接压在索引说明上。
+ */
+function labelOffset(label: CanvasLabel, target: CanvasNode): { dx: number; dy: number } {
   const size = labelSize(label);
+  const radius = nodeRadius(target);
+  const badgeLane = target.badge ? SUBLABEL_LANE : 0;
+  const sublabelLane = target.sublabel ? SUBLABEL_LANE : 0;
   switch (label.position) {
     case 'left':
       return { dx: -(size.width / 2 + radius + LABEL_GAP), dy: 0 };
     case 'right':
       return { dx: size.width / 2 + radius + LABEL_GAP, dy: 0 };
     case 'top':
-      return { dx: 0, dy: -(size.height / 2 + radius + LABEL_GAP) };
+      return { dx: 0, dy: -(size.height / 2 + radius + LABEL_GAP + badgeLane) };
     default:
-      return { dx: 0, dy: size.height / 2 + radius + LABEL_GAP };
+      return { dx: 0, dy: size.height / 2 + radius + LABEL_GAP + sublabelLane };
   }
 }
 
@@ -34,7 +43,7 @@ function labelOffset(label: CanvasLabel, radius: number): { dx: number; dy: numb
 function leaderLine(label: CanvasLabel, target: CanvasNode): { x1: number; y1: number; x2: number; y2: number } {
   const size = labelSize(label);
   const radius = nodeRadius(target);
-  const offset = labelOffset(label, radius);
+  const offset = labelOffset(label, target);
   const edge = radius + 4;
   if (label.position === 'top') {
     return { x1: 0, y1: size.height / 2, x2: 0, y2: -offset.dy - edge };
@@ -58,7 +67,7 @@ export function renderLabels(
   const nodeOf = (id: string) => nodeById.get(id) ?? { id, label: id, x: 0, y: 0 };
   const position = (label: CanvasLabel) => {
     const target = nodeOf(label.targetId);
-    const offset = labelOffset(label, nodeRadius(target));
+    const offset = labelOffset(label, target);
     return `translate(${target.x + offset.dx},${target.y + offset.dy})`;
   };
 

@@ -60,7 +60,17 @@ export type StepOperation =
   | 'dequeue'
   | 'recurse'
   | 'return'
-  | 'done';
+  | 'done'
+  /** 把当前元素立为新候选 */
+  | 'set'
+  /** 计数格/票数结算 +1 或 −1 */
+  | 'count'
+  /** 判断条件是否成立（count 是否为 0、是否达到门槛） */
+  | 'gate'
+  /** 二次校验候选是否真的超过 n/2 */
+  | 'verify'
+  /** 顺序正确，无需交换 */
+  | 'keep';
 
 export interface LegendItem {
   status: NodeStatus;

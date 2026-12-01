@@ -1,151 +1,19 @@
-import type {
-  AlgorithmStep,
-  CanvasFrame,
-  CanvasLabel,
-  CanvasNode,
-  NodeStatus,
-  SolutionDefinition
-} from '../../../types';
+import type { AlgorithmStep, SolutionDefinition } from '../../../types';
 import type { SolutionBuildOptions } from '../solutionRegistry';
 import { fourLanguageCodes } from '../codeArtifacts';
 import { majorityOf, toNumbers, parseNumbers } from './input';
 import { withIds, type StepDraft } from './ordering';
-import {
-  arrayNodes,
-  gridPosition,
-  laneNode,
-  metricItem,
-  slotArrow,
-  thresholdOf
-} from './stage';
+import { countFrame, orderOfValues, type CountSnapshot } from './hashFrames';
+import { thresholdOf } from './stage';
 
 /**
  * 哈希计数：遍历时按值累加出现次数，任何值首次达到 ⌊n/2⌋+1 就可以立刻返回。
- * 计数格按“首次出现的先后”排布：新值只追加格子，已有格子的 id 与坐标都不变，
- * 这样 D3 能做出“格子落下”的入场，而不是整张计数表重排。
+ *
+ * 每个元素拆成三步、一步一个语义动作：
+ *   1) read   读入 nums[i]
+ *   2) count  计数表 +1（新值新开一格，旧值原地 +1）
+ *   3) gate   检查是否达到多数门槛（达到则为 verify，随后 return）
  */
-
-const THRESHOLD_POS = { x: 1120, y: 560 };
-
-type Bucket = { value: number; count: number };
-
-type CountSnapshot = {
-  index: number;
-  buckets: Bucket[];
-  highlight: number | null;
-};
-
-function orderOfValues(nums: readonly number[]): Map<number, number> {
-  const order = new Map<number, number>();
-  for (const value of nums) {
-    if (!order.has(value)) {
-      order.set(value, order.size);
-    }
-  }
-  return order;
-}
-
-function bucketNodes(
-  nums: readonly number[],
-  snapshot: CountSnapshot,
-  doneValue: number | null
-): CanvasNode[] {
-  const order = orderOfValues(nums);
-  const threshold = thresholdOf(nums.length);
-  return snapshot.buckets.map((bucket) => {
-    const position = gridPosition(order.get(bucket.value) ?? 0);
-    const status: NodeStatus =
-      doneValue != null && bucket.value === doneValue
-        ? 'done'
-        : bucket.value === snapshot.highlight
-          ? 'compare'
-          : 'visited';
-    return {
-      id: `bucket-${bucket.value}`,
-      label: `${bucket.value} × ${bucket.count}`,
-      x: position.x,
-      y: position.y,
-      radius: 26,
-      badge: `count ${bucket.count}`,
-      sublabel: bucket.count >= threshold ? '达到多数门槛' : `已出现 ${bucket.count} 次`,
-      status
-    };
-  });
-}
-
-function thresholdNode(nums: readonly number[], status: NodeStatus): CanvasNode {
-  return laneNode(
-    'threshold',
-    thresholdOf(nums.length),
-    THRESHOLD_POS,
-    status,
-    `多数门槛 ⌊n/2⌋+1，n = ${nums.length}`,
-    30
-  );
-}
-
-function countFrame(
-  nums: readonly number[],
-  snapshot: CountSnapshot,
-  extra: { doneValue?: number | null; arrowText?: string; notes?: string[] } = {}
-): CanvasFrame {
-  const doneValue = extra.doneValue ?? null;
-  const nodes: CanvasNode[] = [
-    ...arrayNodes(nums, {
-      current: snapshot.index,
-      visitedBefore: snapshot.index,
-      doneValues: doneValue == null ? undefined : [doneValue]
-    }),
-    ...bucketNodes(nums, snapshot, doneValue),
-    thresholdNode(nums, doneValue ? 'done' : 'visited')
-  ];
-
-  const highlight = doneValue ?? snapshot.highlight;
-  const order = orderOfValues(nums);
-  const arrows =
-    extra.arrowText && highlight != null
-      ? [
-          slotArrow(
-            `flow-a${snapshot.index}`,
-            arraySlotX(nums, snapshot.index),
-            gridPosition(order.get(highlight) ?? 0),
-            extra.arrowText,
-            { kind: 'flow', curve: 20 }
-          )
-        ]
-      : [];
-
-  const labels: CanvasLabel[] = [
-    {
-      id: 'threshold-caption',
-      targetId: 'threshold',
-      text: '多数门槛',
-      detail: '任何值达到它即可返回',
-      position: 'top',
-      variant: 'callout',
-      tone: 'accent'
-    }
-  ];
-
-  return {
-    nodes,
-    edges: [],
-    arrows,
-    labels,
-    notes: extra.notes ?? [],
-    metrics: [
-      metricItem('已扫描', `${Math.min(snapshot.index + 1, nums.length)} / ${nums.length}`),
-      metricItem('不同值', snapshot.buckets.length),
-      metricItem('多数门槛', thresholdOf(nums.length))
-    ]
-  };
-}
-
-/** 数组槽位横坐标的轻量版：只算 x，不构造整个节点数组。 */
-function arraySlotX(nums: readonly number[], index: number): number {
-  const nodes = arrayNodes(nums);
-  return nodes[index]?.x ?? 0;
-}
 
 export function buildHashCount(options: SolutionBuildOptions): SolutionDefinition {
   const defaultNums = parseNumbers(options.samples[0]?.value ?? '[]');
@@ -159,7 +27,7 @@ export function buildHashCount(options: SolutionBuildOptions): SolutionDefinitio
     samples: options.samples,
     validateInput: options.validateInput,
     generateRandom: options.generateRandom,
-    codes: fourLanguageCodes({
+codes: fourLanguageCodes({
       java: `class Solution {
     // anchor:init
     public int majorityElement(int[] nums) {
@@ -224,75 +92,107 @@ export function buildHashCount(options: SolutionBuildOptions): SolutionDefinitio
 }`
     }),
     steps: hashCountSteps(defaultNums),
-    stepsFor: (parsed) => hashCountSteps(toNumbers(parsed))
+    stepsFor: (parsed: unknown) => hashCountSteps(toNumbers(parsed))
   };
 }
 
 export function hashCountSteps(nums: readonly number[]): AlgorithmStep[] {
   const result = majorityOf(nums);
   const target = thresholdOf(nums.length);
+  const firstSeen = orderOfValues(nums);
+  const drafts: StepDraft[] = [];
 
+  // 预计算快照：每读一个值就把计数表拍一张照，并记录首次达到门槛的位置。
   const snapshots: CountSnapshot[] = [];
-  const buckets = new Map<number, number>();
+  const counts = new Map<number, number>();
   let hitIndex: number | null = null;
 
   nums.forEach((value, index) => {
-    buckets.set(value, (buckets.get(value) ?? 0) + 1);
-    if (hitIndex == null && (buckets.get(value) ?? 0) >= target) {
+    counts.set(value, (counts.get(value) ?? 0) + 1);
+    if (hitIndex == null && (counts.get(value) ?? 0) >= target) {
       hitIndex = index;
     }
     snapshots.push({
       index,
       highlight: value,
-      buckets: [...buckets.entries()].map(([bucketValue, count]) => ({ value: bucketValue, count }))
+      buckets: [...counts.entries()].map(([bucketValue, count]) => ({ value: bucketValue, count }))
     });
   });
 
-  // 达到门槛后不再扫描：截断快照，用实际命中的位置收尾。
+  // 门槛命中后不再扫描：截断快照，用实际命中的位置收尾。
   const scanUntil = hitIndex ?? nums.length - 1;
   const visible = snapshots.slice(0, scanUntil + 1);
-  const drafts: StepDraft[] = [];
+  const emptySnapshot: CountSnapshot = { index: 0, buckets: [], highlight: null };
 
   drafts.push({
     title: '初始化',
     description: `建立空计数表；多数门槛是 ${target}，即计数要超过 ⌊n/2⌋。`,
-    narration: `按值分类计数，任何计数达到 ${target} 就说明找到了多数元素，可以立刻返回。`,
+    narration: `计数表先空着；任何值的累计次数只要到 ${target}，就能断定它是多数元素，可以立刻结束。`,
     operation: 'init',
     binding: { anchorIds: ['init'], variables: { target, n: nums.length } },
-    frame: countFrame(nums, { index: 0, buckets: [], highlight: null }, {
-      notes: ['计数表为空']
-    })
+    frame: countFrame(nums, emptySnapshot, { notes: ['计数表为空'] })
   });
 
-  visible.forEach((snapshot) => {
+  visible.forEach((snapshot, offset) => {
     const value = nums[snapshot.index];
-    const count = bucketsCount(snapshot, value);
-    const isHit = hitIndex != null && snapshot.index >= hitIndex;
-    const firstTime = count === 1;
+    const step = offset + 1;
+    const before = countBefore(snapshots, snapshot.index, value);
+    const after = countIn(snapshot, value);
+    const isFresh = before === 0 && firstSeen.has(value);
+    const isHit = hitIndex === snapshot.index;
+
+    // ① 读取：槽位亮起，计数表维持“加一之前”的状态
     drafts.push({
-      title: `读取 nums[${snapshot.index}] = ${value}`,
+      title: `第 ${step} 步 · 读取 nums[${snapshot.index}]`,
+      description: isFresh
+        ? `读入 nums[${snapshot.index}] = ${value}；计数表里还没有它。`
+        : `读入 nums[${snapshot.index}] = ${value}；计数表里它已出现 ${before} 次。`,
+      narration: `先把下标 ${snapshot.index} 的值 ${value} 取到手，此时计数表还保持上一步的样子。`,
+      operation: 'read',
+      binding: { anchorIds: ['loop'], variables: { i: snapshot.index, x: value, before } },
+      frame: countFrame(nums, readSnapshot(snapshot, value, isFresh), { notes: [`x = ${value}`] })
+    });
+
+    // ② 计数：新值新开一格 / 旧值原地 +1
+    drafts.push({
+      title: `第 ${step} 步 · ${isFresh ? '新开计数格' : '计数 +1'}：${value} × ${after}`,
+      description: isFresh
+        ? `${value} 第一次出现，为它新开一格，count = 1。`
+        : `${value} 再出现一次，格子里 count 从 ${before} 改成 ${after}，格子位置不动。`,
+      narration: isFresh
+        ? `${value} 之前没出现过，于是新开一个计数格，把它的次数记成 1。`
+        : `${value} 已经有格子了，直接在原地把次数从 ${before} 改成 ${after}；格子位置保持不变。`,
+      operation: 'count',
+      binding: { anchorIds: ['count'], variables: { i: snapshot.index, x: value, before, after } },
+      frame: countFrame(nums, snapshot, {
+        arrowText: `${value} 计数 ${after}`,
+        notes: [isFresh ? '新值：新增计数格' : '旧值：原地 +1']
+      })
+    });
+
+    // ③ 判断：是否达到多数门槛
+    drafts.push({
+      title: `第 ${step} 步 · 判断 ${value} 是否达到门槛 ${target}`,
       description: isHit
-        ? `${value} 的计数达到 ${target}，超过了 ⌊n/2⌋，它就是多数元素。`
-        : `遇到 ${value}，它的计数变成 ${count}。`,
+        ? `${value} 的 count = ${after}，达到门槛 ${target}，可以直接返回。`
+        : `${value} 的 count = ${after}，还差 ${target - after} 次才到门槛，继续读下一个。`,
       narration: isHit
-        ? `${value} 的计数达到 ${target}，已经超过 ⌊n/2⌋，可以提前结束扫描直接返回。`
-        : firstTime
-          ? `${value} 是第一次出现，计数表里为它新开一格，计数记为 1。`
-          : `${value} 又出现一次，已有格子的计数从 ${count - 1} 更新为 ${count}，格子位置保持不变。`,
-      operation: isHit ? 'match' : 'read',
+        ? `${after} ≥ ${target} 已经超过 ⌊n/2⌋，${value} 就是多数元素，不用再看完剩下的元素。`
+        : `${after} 还没到 ${target}，${value} 目前还不够格，只能继续往后扫。`,
+      operation: isHit ? 'verify' : 'gate',
       binding: {
-        anchorIds: isHit ? ['loop', 'count', 'hit'] : ['loop', 'count'],
-        variables: { i: snapshot.index, x: value, count: count, target }
+        anchorIds: isHit ? ['count', 'hit'] : ['count', 'hit'],
+        variables: { i: snapshot.index, x: value, count: after, target }
       },
       frame: countFrame(nums, snapshot, {
-        doneValue: isHit ? value : null,
-        arrowText: `${value} 计数 → ${count}`,
-        notes: isHit ? ['达到门槛，提前返回'] : firstTime ? ['新值：新增计数格'] : ['已有格子计数加一']
+        focusSlot: false,
+        arrowText: `${value}：${after} / ${target}`,
+        notes: [isHit ? '达到门槛，提前返回' : `距门槛还差 ${target - after} 次`]
       })
     });
   });
 
-  const lastSnapshot = visible[visible.length - 1] ?? { index: 0, buckets: [], highlight: null };
+  const lastSnapshot = visible[visible.length - 1] ?? emptySnapshot;
   drafts.push({
     title: result == null ? '不存在多数元素' : `返回 ${result}`,
     description:
@@ -302,18 +202,42 @@ export function hashCountSteps(nums: readonly number[]): AlgorithmStep[] {
     narration:
       result == null
         ? '所有值的计数都没超过 ⌊n/2⌋，输入不满足题目保证，返回 -1。'
-        : `计数表里 ${result} 已超过门槛，把它的计数格与数组中的同值槽位一起标为答案。`,
+        : `计数表里 ${result} 已经到 ${target}，把它和数组里所有同值槽位一起标成答案。`,
     operation: 'return',
-    binding: { anchorIds: ['return'], variables: { result, target } },
+    binding: { anchorIds: ['return'], variables: { result, target, 命中下标: hitIndex ?? '无' } },
     frame: countFrame(nums, lastSnapshot, {
       doneValue: result,
-      notes: result == null ? ['未找到多数元素'] : [`${result} 计数超过门槛`]
+      notes: result == null ? ['未找到多数元素'] : [`${result} 达到门槛 ${target}`]
     })
   });
 
   return withIds(drafts);
 }
 
-function bucketsCount(snapshot: CountSnapshot, value: number): number {
+/** 处理第 index 个元素之前，value 在表里的次数。 */
+function countBefore(snapshots: readonly CountSnapshot[], index: number, value: number): number {
+  if (index === 0) {
+    return 0;
+  }
+  return countIn(snapshots[index - 1], value);
+}
+
+function countIn(snapshot: CountSnapshot, value: number): number {
   return snapshot.buckets.find((bucket) => bucket.value === value)?.count ?? 0;
+}
+
+/** 读取步要展示“加一之前”的表：当前值的格子回退一格，新值则先不出现。 */
+function readSnapshot(snapshot: CountSnapshot, value: number, isFresh: boolean): CountSnapshot {
+  if (isFresh) {
+    return {
+      ...snapshot,
+      buckets: snapshot.buckets.filter((bucket) => bucket.value !== value)
+    };
+  }
+  return {
+    ...snapshot,
+    buckets: snapshot.buckets.map((bucket) =>
+      bucket.value === value ? { ...bucket, count: Math.max(bucket.count - 1, 0) } : bucket
+    )
+  };
 }

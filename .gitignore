@@ -27,3 +27,6 @@ pnpm-debug.log*
 playwright-report
 test-results
 coverage
+
+# 状态栏 URL 配置（含内网/线上地址，勿提交）
+server-url.txt

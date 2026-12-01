@@ -214,7 +214,8 @@ test.describe('Algorithm Visualization Acceptance', () => {
       return;
     }
 
-    await page.mouse.move(box.x + box.width * 0.85, box.y + box.height / 2);
+    // 拖到最右端：步数随解法不同（10~20 步），0.85 不再保证落在最后一帧。
+    await page.mouse.move(box.x + box.width - 1, box.y + box.height / 2);
     await page.mouse.down();
     await page.mouse.up();
 

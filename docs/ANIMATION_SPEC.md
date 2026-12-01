@@ -11,25 +11,43 @@
 | 辅助结构 | 右侧泳道：Boyer-Moore 的 `candidate` / `count` / `result`；哈希计数的计数格 `bucket-{value}` |
 | 必须画出的标量 | `i`、`candidate`、`count`、多数门槛 `⌊n/2⌋+1` |
 | 每步焦点上限 | 1 个 `current`；比较态最多 2 个 `compare` |
-| 步骤总数 | Boyer-Moore 5–12 步；哈希计数 4–9 步；排序取中位数 4–13 步（交换步按 10 步上限抽样） |
+| 步骤总数 | Boyer-Moore：`1 + 3×n + 2`（默认样例 3 元素 12 步，7 元素 24 步）；哈希计数：`1 + 3×扫描数 + 1`；排序：`1 + 2×比较抽样数 + 2`（比较按 10 组抽样） |
 
 三种解法各自 `SolutionDefinition`，步骤、代码锚点、画布布局互不复用状态；切换页签时播放器重置到 Step 1。
 
-## 2. 步骤规划表（Boyer-Moore 投票，输入 `[2,2,1,1,1,2,2]`）
+## 2. 步骤规划表（每步只有一个语义动作）
 
-| step | operation | 焦点元素 | 状态变化 | 解说要点 | 代码锚点 |
+### 2.1 Boyer-Moore 投票：每个元素拆成 3 步
+
+输入 `[3,2,3]`（12 步）：
+
+| step | operation | 焦点 | 状态变化 | 解说要点 | 代码锚点 |
 | --- | --- | --- | --- | --- | --- |
-| 0 | init | `a0` | 新候选卡 `candidate`/`count` 入场，状态 idle | 候选与票数清零，从下标 0 开始 | init |
-| 1 | insert | `a0` | `a0`: idle → current；候选卡 → compare | count 归零，先把 2 立为候选 | loop, reveal |
-| 2 | match | `a1` | `a0`: current → visited；`a1`: current；count 0→1 | 同值加票 | loop, vote |
-| 3 | compare | `a2` | `a2`: current；count 1→0，候选卡回落 idle | 异值抵消一张票 | loop, challenge |
-| 4 | insert | `a3` | 候选换成 1（箭头「候选换成 1」） | 上一轮票数归零，1 接替候选 | loop, reveal |
-| … | match / compare 交替 | 当前槽位 | 只有焦点与 count 变化 | 同值 +1、异值 −1 | loop, vote / challenge |
-| N-1 | visit | 全数组 | 全部槽位 visited | 第一遍投票结束，进入二次计数 | verify |
-| N | return | 结果卡 | 结果卡 → done；同值槽位 → done | 票数超过 n/2，动画停在答案 | return |
+| 0 | init | — | 候选卡 / 票数卡 / 结果卡入场，均 idle | 候选与票数清零，每元素先读后判再执行 | init |
+| 1 | read | `a0` | `a0`: idle → current；候选与票数**不变** | 第 1 个元素：读入 3，读取不改变任何状态 | loop |
+| 2 | gate | `a0` + 分支标注 | 槽位旁出现「分支：定候选」指针标签 | count 为 0 → 走「当前元素成为候选」分支 | loop, gate |
+| 3 | set | `a0` → 候选卡 | 候选卡 `—` → `3`（compare），箭头「候选 ← 3」 | 让 3 开局，票数 0→1 | set |
+| 4 | read | `a1` | `a1`: current；`a0` 转 visited | 第 2 个元素：读入 2 | loop |
+| 5 | gate | `a1` | 分支标注「异值抵消 −1」 | 与候选 3 不同 → 走抵消分支 | loop, gate |
+| 6 | compare | `a1` | count 1 → 0，候选卡回落 idle，箭头「count −1 → 0」 | 2 是反对票，与候选抵消一张 | challenge |
+| 7 | read | `a2` | `a2`: current；`a1` 转 visited | 第 3 个元素：读入 3 | loop |
+| 8 | gate | `a2` | 分支标注「定候选」 | count 回到 0，又走「成为候选」分支 | loop, gate |
+| 9 | set | `a2` → 候选卡 | 候选 3 重新确立（compare） | 上一次抵消清零，3 接替候选 | set |
+| 10 | verify | 全数组 | 全部槽位 visited | 二次统计：3 出现 2 次，门槛 2 次 | verify |
+| 11 | return | 结果卡 | 结果卡 → done；同值槽位 → done | 2 ≥ 2，答案锁定为 3 | return |
 
-哈希计数：`init → read（新值/旧值，计数格新增或原地 +1）→ match（达到门槛提前返回）→ return`。
-排序取中位数：`init → swap（相邻交换，元素按名次平移）→ compare（定位中点）→ return`。
+- `gate` 步**不改变 count**（单测断言：与上一帧 count 一致、节点数不变），只决定分支。
+- `read` 步复用上一帧的候选与票数，形成「读 → 判 → 行」的稳定节奏。
+
+### 2.2 哈希计数：每个元素拆成 3 步
+
+`read → count → gate`：读入值 → 计数格加一（新值新开一格 / 旧值原地 +1）→ 判断是否达到门槛。
+达到门槛的那一步用 `verify` 代替 `gate`，随后 `return`。
+
+### 2.3 排序取中位数：每对相邻比较拆成 2 步
+
+`compare → swap`（逆序）或 `compare → keep`（顺序正确）。末尾 `visit`（点亮中位槽位）、`return`。
+比较按 10 组抽样，避免 40+ 步。
 
 要求：
 
@@ -102,8 +120,8 @@ Boyer-Moore 的 `candidate`/`count` 是标量而非容器，按「泳道卡片 +
 
 ## 8. 教学层
 
-- 步骤标题：`Step N / 总数：步骤标题`（画布标题行）
-- 操作徽标：`step.operation` 渲染为中文徽标（初始化/读取/插入/命中/比较/交换/访问/返回）
+- 步骤标题：`Step N / 总数：步骤标题`（画布标题行），标题内写明「第 k 步 · 动作」
+- 操作徽标：`step.operation` 渲染为中文徽标（初始化/读取/判断/定候选/计票/校验/比较/交换/不动/访问/返回）
 - 解说：`narration` 使用「动作 + 对象 + 原因/结果」，1–2 句，相邻步骤不重复
 - 指标：`frame.metrics` 固定 3 个（已扫描、count/不同值/交换次数、多数门槛）
 - 代码同步：每步 1–3 个 `anchorIds`，变量旁注展示 2–4 个关键变量（`i/x/candidate/count` 等）

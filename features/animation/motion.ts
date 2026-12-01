@@ -54,7 +54,12 @@ const OPERATION_LABELS: Record<StepOperation, string> = {
   dequeue: '出队',
   recurse: '递归',
   return: '返回',
-  done: '完成'
+  done: '完成',
+  set: '定候选',
+  count: '计票',
+  gate: '判断',
+  verify: '校验',
+  keep: '不动'
 };
 
 export function normalizeNodeStatus(node: CanvasNode): NodeStatus {
