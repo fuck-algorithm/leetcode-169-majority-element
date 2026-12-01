@@ -4,7 +4,7 @@
 
 - 题目：LeetCode 169. 多数元素
 - 仓库：https://github.com/fuck-algorithm/leetcode-169-majority-element
-- 提交：`2e1a5bb`（随后 `workflow_dispatch` 重新发布至 Pages，线上已生效）
+- 提交：`67df061`（Pages Actions 部署成功，线上已生效）
 - 日期：2026-12-01
 
 ## 阶段判定（M0-M4）
@@ -47,11 +47,11 @@
 | AC-016 | PASS | `npm run lint && npm run type-check && npm run build` 全 0 | |
 | AC-017 | PASS | `npm run test:e2e` 22 passed（15 通用 + 7 专属） | |
 | AC-018 | PASS | README 仅题目、一句话说明与 Pages 链接 | |
-| AC-019 | PASS | `test:coverage`：lines 94.97%、functions 96.03%、branches 85.73% | |
+| AC-019 | PASS | `test:coverage`：lines 94.53%、functions 94.39%、branches 86.53%（58 单测） | |
 | AC-020 | PASS | `tests/unit/` 含 8 个测试文件 | |
 | AC-021 | PASS | `package.json` 含 `test:unit` 与 `vitest` | |
 | AC-022 | PASS | `solutionRegistry.test.ts` 覆盖三种解法共享的 `validateInput` 正负向，并逐解法断言 | |
-| AC-023 | PASS | `docs/ANIMATION_SPEC.md`；单测断言解说唯一、焦点唯一、60% 元素位置稳定；`exitCleanup` 断言无残留 | |
+| AC-023 | PASS | `docs/ANIMATION_SPEC.md`；单测断言解说唯一、焦点唯一、60% 元素位置稳定、gate 步不改 count、比较紧跟交换/不动、计数格只追加；`exitCleanup` 断言无残留 | |
 
 ## 验收轮次记录（Round N）
 
@@ -62,6 +62,10 @@
 | 3 | 专属用例用 `innerText` 读 SVG 文本失败 | P2 | SVG 文本节点无 innerText | 改用 `textContent`；`sample-s2` 选择器限定 `.first()` | 7 passed | PASS |
 | 4 | CI lint：`hashCount` 未使用 `STAGE` 导入 | P1 | 布局调整后残留导入，本地 `npm run lint` 未在改动后执行 | 删除导入，提交前统一跑 `qa:full` | CI 全绿 | PASS |
 | 5 | 首次 `deploy-pages` 报 "Deployment failed, try again later" | P1 | 目标 Pages 原为 legacy 分支模式，切换 workflow 时旧部署仍在生效 | `PUT /pages build_type=workflow` 后 `workflow_dispatch` 重新发布 | Deploy success，线上指纹更新 | PASS |
+| 6 | 分镜粒度过粗（每元素 1 步、默认样例仅 5 步） | P1 | 分镜按「每个元素一次状态变化」切分 | 每个元素拆成 read/gate/执行三步；排序把相邻比较拆成 compare→swap/keep | 默认样例 5→12 步，7 元素 24 步；58 单测 + 22 E2E 通过 | PASS |
+| 7 | 分支标注压住节点索引说明 | P2 | 标签偏移只算节点半径，没算 badge/sublabel 占位 | `labelOffset` 纳入 sublabel/badge 行高 | 实测重叠 -15px（相离） | PASS |
+| 8 | 通用 E2E-008 在 12 步后失败 | P2 | 用例写死「点 85% 位置即最后一帧」 | 改为点进度条最右端 | 22 E2E 通过 | PASS |
+| 9 | 计数格「2×2」与「1×1」重叠、-9999 溢出圆 | P2 | 网格列距 105px、标签把值与次数挤在一个圆里 | 列距 140、标签拆成值 + `×count`、半径按字符宽度扩展 | 实测最小间距 58px，无溢出 | PASS |
 
 ## 质量评分（Rubric）
 
